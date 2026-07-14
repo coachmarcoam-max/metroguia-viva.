@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+  <title id="title">MetroGuia Viva</title>
+  <rect width="512" height="512" rx="80" fill="#101820"/>
+  <circle cx="256" cy="232" r="150" fill="#f7f4ef"/>
+  <circle cx="256" cy="232" r="112" fill="#007c89"/>
+  <path fill="#f6c343" d="M176 184h160v42H176zm0 72h160v42H176z"/>
+  <path fill="#f7f4ef" d="M177 389h158l-35-52h-88z"/>
+</svg>

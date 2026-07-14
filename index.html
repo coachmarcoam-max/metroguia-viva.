@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#101820">
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
+    >
+    <title>MetroGuia Viva</title>
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <a class="skip-link" href="#app">Saltar al contenido principal</a>
+    <div class="shell" id="app">
+      <header class="topbar" role="banner">
+        <div>
+          <p class="eyebrow">Metro CDMX accesible</p>
+          <h1>MetroGuia Viva</h1>
+        </div>
+        <button class="icon-button" id="installButton" type="button" hidden aria-label="Instalar aplicacion">
+          <span aria-hidden="true">+</span>
+        </button>
+      </header>
+
+      <main class="content" role="main">
+        <section class="station-stage" aria-labelledby="currentTitle">
+          <div class="morph-card" aria-hidden="true">
+            <div class="station-logo previous-logo" id="previousLogo"></div>
+            <div class="station-logo current-logo" id="currentLogo"></div>
+          </div>
+          <div class="station-copy">
+            <p class="label">Estacion actual</p>
+            <h2 id="currentTitle">Selecciona una ruta</h2>
+            <p id="directionText">La aplicacion anunciara direccion, llegada y aviso previo.</p>
+          </div>
+        </section>
+
+        <section class="panel" aria-labelledby="routeTitle">
+          <h2 id="routeTitle">Programa tu viaje</h2>
+          <form id="routeForm">
+            <div class="field-row">
+              <label for="lineSelect">Linea</label>
+              <select id="lineSelect" name="line"></select>
+            </div>
+            <div class="field-row">
+              <label for="originSelect">Estoy en</label>
+              <select id="originSelect" name="origin"></select>
+            </div>
+            <div class="field-row">
+              <label for="destinationSelect">Quiero ir a</label>
+              <select id="destinationSelect" name="destination"></select>
+            </div>
+            <button class="primary-button" type="submit">Iniciar guia</button>
+          </form>
+        </section>
+
+        <section class="panel compact" aria-labelledby="assistTitle">
+          <h2 id="assistTitle">Asistencia durante el trayecto</h2>
+          <div class="control-grid">
+            <button type="button" id="previousStation">Estacion anterior</button>
+            <button type="button" id="nextStation">Llegue a otra estacion</button>
+            <button type="button" id="repeatAnnouncement">Repetir aviso</button>
+            <button type="button" id="locateButton">Usar ubicacion</button>
+          </div>
+        </section>
+
+        <section class="status-panel" aria-labelledby="statusTitle">
+          <h2 id="statusTitle">Estado</h2>
+          <p id="routeSummary">Sin ruta activa.</p>
+          <ol class="station-list" id="stationList" aria-label="Estaciones del trayecto"></ol>
+        </section>
+      </main>
+    </div>
+
+    <div class="sr-only" id="liveRegion" aria-live="assertive" aria-atomic="true"></div>
+    <script src="app.js"></script>
+  </body>
+</html>

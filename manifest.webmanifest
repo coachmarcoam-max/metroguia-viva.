@@ -1,0 +1,19 @@
+{
+  "name": "MetroGuia Viva",
+  "short_name": "MetroGuia",
+  "description": "Guia accesible para trayectos del Metro de la Ciudad de Mexico.",
+  "lang": "es-MX",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101820",
+  "theme_color": "#101820",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

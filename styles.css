@@ -1,0 +1,281 @@
+:root {
+  --bg: #101820;
+  --surface: #f7f4ef;
+  --ink: #162028;
+  --muted: #5b6670;
+  --accent: #007c89;
+  --accent-strong: #005f68;
+  --gold: #d6a84f;
+  --line: #d7dde2;
+  --focus: #f6c343;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  min-height: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100%;
+  color: var(--ink);
+  background:
+    radial-gradient(circle at top left, rgba(214, 168, 79, 0.18), transparent 32rem),
+    linear-gradient(135deg, #101820 0%, #17313a 48%, #2a3d3f 100%);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+button,
+select {
+  font: inherit;
+}
+
+button:focus-visible,
+select:focus-visible,
+a:focus-visible {
+  outline: 4px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.skip-link {
+  position: fixed;
+  left: 1rem;
+  top: 1rem;
+  z-index: 10;
+  transform: translateY(-8rem);
+  background: var(--surface);
+  color: var(--ink);
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+.shell {
+  width: min(100%, 34rem);
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1.5rem, env(safe-area-inset-bottom));
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  color: white;
+  padding: 0.5rem 0 1rem;
+}
+
+.eyebrow,
+.label {
+  margin: 0 0 0.25rem;
+  color: var(--gold);
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
+h1,
+h2,
+p {
+  margin-top: 0;
+}
+
+h1 {
+  margin-bottom: 0;
+  font-size: clamp(2rem, 10vw, 3.2rem);
+  line-height: 1;
+}
+
+h2 {
+  margin-bottom: 0.75rem;
+  font-size: 1.35rem;
+  line-height: 1.2;
+}
+
+.icon-button {
+  width: 3rem;
+  height: 3rem;
+  border: 2px solid rgba(255, 255, 255, 0.55);
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.1);
+  color: white;
+  font-size: 2rem;
+  line-height: 1;
+}
+
+.content {
+  display: grid;
+  gap: 1rem;
+}
+
+.station-stage,
+.panel,
+.status-panel {
+  background: rgba(247, 244, 239, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.42);
+  border-radius: 0.5rem;
+  box-shadow: 0 1rem 2.25rem rgba(0, 0, 0, 0.22);
+}
+
+.station-stage {
+  overflow: hidden;
+}
+
+.morph-card {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 13rem;
+  background: #e8efe9;
+  isolation: isolate;
+}
+
+.station-logo {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: min(58vw, 14.5rem);
+  aspect-ratio: 1;
+  border: 0.45rem solid #111;
+  border-radius: 50%;
+  background: var(--station-color, #e8b33d);
+  color: #111;
+  font-size: clamp(2.4rem, 16vw, 5rem);
+  font-weight: 900;
+  transition: opacity 600ms ease, transform 600ms ease, background-color 600ms ease;
+}
+
+.station-logo::before {
+  content: attr(data-symbol);
+}
+
+.previous-logo {
+  opacity: var(--previous-opacity, 0);
+  transform: scale(calc(0.82 + var(--progress, 0) * 0.1)) rotate(calc(-10deg + var(--progress, 0) * 10deg));
+}
+
+.current-logo {
+  opacity: calc(1 - var(--previous-opacity, 0));
+  transform: scale(calc(0.96 + var(--progress, 0) * 0.06));
+}
+
+.station-copy,
+.panel,
+.status-panel {
+  padding: 1rem;
+}
+
+#directionText,
+#routeSummary {
+  color: var(--muted);
+  line-height: 1.45;
+}
+
+form,
+.field-row {
+  display: grid;
+  gap: 0.5rem;
+}
+
+form {
+  gap: 0.9rem;
+}
+
+label {
+  font-weight: 800;
+}
+
+select {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.55rem 0.75rem;
+  border: 2px solid var(--line);
+  border-radius: 0.5rem;
+  background: white;
+  color: var(--ink);
+}
+
+.primary-button,
+.control-grid button {
+  min-height: 3rem;
+  border: 0;
+  border-radius: 0.5rem;
+  font-weight: 850;
+}
+
+.primary-button {
+  background: var(--accent);
+  color: white;
+}
+
+.primary-button:active,
+.control-grid button:active,
+.icon-button:active {
+  transform: translateY(1px);
+}
+
+.control-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.control-grid button {
+  background: #ffffff;
+  color: var(--accent-strong);
+  border: 2px solid #c9d8dc;
+}
+
+.station-list {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding-left: 1.5rem;
+}
+
+.station-list li {
+  padding: 0.35rem 0.15rem;
+}
+
+.station-list .active {
+  color: var(--accent-strong);
+  font-weight: 900;
+}
+
+.station-list .done {
+  color: #66727a;
+  text-decoration: line-through;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+@media (max-width: 23rem) {
+  .control-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
