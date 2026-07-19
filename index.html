@@ -8,7 +8,7 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
     >
-    <title>MetroGuia Viva</title>
+    <title>Metro CDMX Accesible</title>
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="stylesheet" href="styles.css">
   </head>
@@ -17,8 +17,8 @@
     <div class="shell" id="app">
       <header class="topbar" role="banner">
         <div>
-          <p class="eyebrow">Metro CDMX accesible</p>
-          <h1>MetroGuia Viva</h1>
+          <p class="eyebrow">Guía de viaje accesible</p>
+          <h1>Metro CDMX Accesible</h1>
         </div>
         <button class="icon-button" id="installButton" type="button" hidden aria-label="Instalar aplicacion">
           <span aria-hidden="true">+</span>
@@ -34,7 +34,7 @@
           <div class="station-copy">
             <p class="label">Estacion actual</p>
             <h2 id="currentTitle">Selecciona una ruta</h2>
-            <p id="directionText">La aplicacion anunciara direccion, llegada y aviso previo.</p>
+            <p id="directionText">La aplicación anunciará estaciones, dirección y transbordos.</p>
           </div>
         </section>
 
@@ -42,28 +42,38 @@
           <h2 id="routeTitle">Programa tu viaje</h2>
           <form id="routeForm">
             <div class="field-row">
-              <label for="lineSelect">Linea</label>
-              <select id="lineSelect" name="line"></select>
+              <label for="originLineSelect">Línea de origen</label>
+              <select id="originLineSelect" name="originLine"></select>
             </div>
             <div class="field-row">
-              <label for="originSelect">Estoy en</label>
+              <label for="originSelect">Estación de origen</label>
               <select id="originSelect" name="origin"></select>
             </div>
             <div class="field-row">
-              <label for="destinationSelect">Quiero ir a</label>
+              <label for="destinationLineSelect">Línea de destino</label>
+              <select id="destinationLineSelect" name="destinationLine"></select>
+            </div>
+            <div class="field-row">
+              <label for="destinationSelect">Estación de destino</label>
               <select id="destinationSelect" name="destination"></select>
             </div>
-            <button class="primary-button" type="submit">Iniciar guia</button>
+            <button class="primary-button" type="submit">Buscar rutas</button>
           </form>
+        </section>
+
+        <section class="panel" id="routeChoicesPanel" aria-labelledby="choicesTitle" hidden>
+          <h2 id="choicesTitle">Elige una ruta</h2>
+          <div id="routeChoices" class="route-choices"></div>
         </section>
 
         <section class="panel compact" aria-labelledby="assistTitle">
           <h2 id="assistTitle">Asistencia durante el trayecto</h2>
           <div class="control-grid">
             <button type="button" id="previousStation">Estacion anterior</button>
-            <button type="button" id="nextStation">Llegue a otra estacion</button>
+            <button type="button" id="nextStation">Llegué a otra estación</button>
             <button type="button" id="repeatAnnouncement">Repetir aviso</button>
-            <button type="button" id="locateButton">Usar ubicacion</button>
+            <button type="button" id="nearestStation">Encontrar estación cercana</button>
+            <button type="button" id="locateButton" aria-pressed="false">Activar ubicación automática</button>
           </div>
         </section>
 

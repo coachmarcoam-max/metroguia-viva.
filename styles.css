@@ -204,7 +204,8 @@ select {
 }
 
 .primary-button,
-.control-grid button {
+.control-grid button,
+.route-choice {
   min-height: 3rem;
   border: 0;
   border-radius: 0.5rem;
@@ -232,6 +233,20 @@ select {
   background: #ffffff;
   color: var(--accent-strong);
   border: 2px solid #c9d8dc;
+}
+
+.route-choices {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.route-choice {
+  width: 100%;
+  padding: 0.85rem 1rem;
+  border: 2px solid #c9d8dc;
+  background: white;
+  color: var(--accent-strong);
+  text-align: left;
 }
 
 .station-list {

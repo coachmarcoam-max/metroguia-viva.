@@ -76,18 +76,24 @@ const metro = {
 };
 
 const state = {
-  line: "7",
-  originIndex: 11,
-  destinationIndex: 0,
-  currentIndex: 11,
+  originLine: "7",
+  destinationLine: "3",
+  originIndex: 13,
+  destinationIndex: 18,
+  alternatives: [],
   route: [],
-  previousIndex: null,
+  currentPathIndex: 0,
+  previousNode: null,
   active: false,
-  lastMessage: ""
+  lastMessage: "",
+  stationCoordinates: new Map(),
+  watchId: null,
+  lastGpsStation: ""
 };
 
 const elements = {
-  lineSelect: document.querySelector("#lineSelect"),
+  originLineSelect: document.querySelector("#originLineSelect"),
+  destinationLineSelect: document.querySelector("#destinationLineSelect"),
   originSelect: document.querySelector("#originSelect"),
   destinationSelect: document.querySelector("#destinationSelect"),
   routeForm: document.querySelector("#routeForm"),
@@ -101,8 +107,11 @@ const elements = {
   previousStation: document.querySelector("#previousStation"),
   nextStation: document.querySelector("#nextStation"),
   repeatAnnouncement: document.querySelector("#repeatAnnouncement"),
+  nearestStation: document.querySelector("#nearestStation"),
   locateButton: document.querySelector("#locateButton"),
   installButton: document.querySelector("#installButton")
+  ,routeChoicesPanel: document.querySelector("#routeChoicesPanel")
+  ,routeChoices: document.querySelector("#routeChoices")
 };
 
 let deferredInstallPrompt = null;
@@ -118,14 +127,25 @@ function symbolForStation(name) {
     .toUpperCase();
 }
 
+function normalizeName(name) {
+  return name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/gi, "").toLowerCase();
+}
+
+function coordinatesForStation(name) {
+  const exact = state.stationCoordinates.get(normalizeName(name));
+  if (exact) return exact;
+  const primaryName = name.split("/")[0].trim();
+  return state.stationCoordinates.get(normalizeName(primaryName)) || null;
+}
+
 function stationObjects(lineId) {
   return metro[lineId].stations.map((station, index) => {
     if (Array.isArray(station)) {
       return {
         name: station[0],
         symbol: station[1] || symbolForStation(station[0]),
-        lat: station[2] || null,
-        lon: station[3] || null,
+        lat: station[2] || coordinatesForStation(station[0])?.lat || null,
+        lon: station[3] || coordinatesForStation(station[0])?.lon || null,
         index
       };
     }
@@ -133,42 +153,122 @@ function stationObjects(lineId) {
     return {
       name: station,
       symbol: symbolForStation(station),
-      lat: null,
-      lon: null,
+      lat: coordinatesForStation(station)?.lat || null,
+      lon: coordinatesForStation(station)?.lon || null,
       index
     };
   });
 }
 
 function populateLines() {
-  elements.lineSelect.replaceChildren(
-    ...Object.entries(metro).map(([id, line]) => new Option(line.name, id))
-  );
-  elements.lineSelect.value = state.line;
+  const options = () => Object.entries(metro).map(([id, line]) => new Option(line.name, id));
+  elements.originLineSelect.replaceChildren(...options());
+  elements.destinationLineSelect.replaceChildren(...options());
+  elements.originLineSelect.value = state.originLine;
+  elements.destinationLineSelect.value = state.destinationLine;
   populateStations();
 }
 
 function populateStations() {
-  const stations = stationObjects(state.line);
-  elements.originSelect.replaceChildren(...stations.map((station) => new Option(station.name, station.index)));
-  elements.destinationSelect.replaceChildren(...stations.map((station) => new Option(station.name, station.index)));
+  const origins = stationObjects(state.originLine);
+  const destinations = stationObjects(state.destinationLine);
+  elements.originSelect.replaceChildren(...origins.map((station) => new Option(station.name, station.index)));
+  elements.destinationSelect.replaceChildren(...destinations.map((station) => new Option(station.name, station.index)));
   elements.originSelect.value = String(state.originIndex);
   elements.destinationSelect.value = String(state.destinationIndex);
 }
 
-function getRoute(lineId, originIndex, destinationIndex) {
-  const stations = stationObjects(lineId);
-  const step = originIndex <= destinationIndex ? 1 : -1;
-  const route = [];
-  for (let index = originIndex; step > 0 ? index <= destinationIndex : index >= destinationIndex; index += step) {
-    route.push(stations[index]);
-  }
-  return route;
+function nodeId(line, index) { return `${line}:${index}`; }
+
+function nodeFromId(id) {
+  const [line, rawIndex] = id.split(":");
+  return { ...stationObjects(line)[Number(rawIndex)], line, id };
 }
 
-function terminalForRoute(lineId, originIndex, destinationIndex) {
-  const line = metro[lineId];
-  return originIndex <= destinationIndex ? line.terminals[1] : line.terminals[0];
+function buildGraph() {
+  const graph = new Map();
+  const byStation = new Map();
+  const add = (from, to, cost, transfer = false) => graph.get(from).push({ to, cost, transfer });
+  Object.keys(metro).forEach((line) => {
+    stationObjects(line).forEach((station) => {
+      const id = nodeId(line, station.index);
+      graph.set(id, []);
+      const key = normalizeName(station.name);
+      if (!byStation.has(key)) byStation.set(key, []);
+      byStation.get(key).push(id);
+    });
+  });
+  Object.keys(metro).forEach((line) => {
+    metro[line].stations.forEach((_, index) => {
+      if (index > 0) add(nodeId(line, index), nodeId(line, index - 1), 1);
+      if (index + 1 < metro[line].stations.length) add(nodeId(line, index), nodeId(line, index + 1), 1);
+    });
+  });
+  byStation.forEach((ids) => ids.forEach((from) => ids.forEach((to) => {
+    if (from !== to) add(from, to, 4, true);
+  })));
+  return graph;
+}
+
+function shortestPath(start, end, penalties = new Map()) {
+  const graph = buildGraph();
+  const distance = new Map([[start, 0]]);
+  const previous = new Map();
+  const queue = [{ id: start, cost: 0 }];
+  while (queue.length) {
+    queue.sort((a, b) => a.cost - b.cost);
+    const current = queue.shift();
+    if (current.cost !== distance.get(current.id)) continue;
+    if (current.id === end) break;
+    graph.get(current.id).forEach((edge) => {
+      const extra = penalties.get(`${current.id}>${edge.to}`) || 0;
+      const cost = current.cost + edge.cost + extra;
+      if (cost < (distance.get(edge.to) ?? Infinity)) {
+        distance.set(edge.to, cost);
+        previous.set(edge.to, current.id);
+        queue.push({ id: edge.to, cost });
+      }
+    });
+  }
+  if (!distance.has(end)) return [];
+  const ids = [end];
+  while (ids[0] !== start) ids.unshift(previous.get(ids[0]));
+  return ids.map(nodeFromId);
+}
+
+function routeKey(route) { return route.map((node) => node.id).join("|"); }
+
+function findAlternatives(start, end) {
+  const results = [];
+  const penalties = new Map();
+  for (let attempt = 0; attempt < 10 && results.length < 3; attempt += 1) {
+    const route = shortestPath(start, end, penalties);
+    if (!route.length) break;
+    if (!results.some((item) => routeKey(item) === routeKey(route))) results.push(route);
+    for (let index = 0; index < route.length - 1; index += 1) {
+      const key = `${route[index].id}>${route[index + 1].id}`;
+      penalties.set(key, (penalties.get(key) || 0) + (attempt + 1) * 2);
+    }
+  }
+  return results.sort((a, b) => routeScore(a) - routeScore(b));
+}
+
+function routeScore(route) {
+  let transfers = 0;
+  for (let i = 1; i < route.length; i += 1) if (route[i].line !== route[i - 1].line) transfers += 1;
+  return route.length + transfers * 3;
+}
+
+function directionAt(route, position) {
+  const node = route[position];
+  let next = position + 1;
+  while (next < route.length && route[next].line !== node.line) next += 1;
+  if (next >= route.length) {
+    next = position - 1;
+    while (next >= 0 && route[next].line !== node.line) next -= 1;
+  }
+  const nextNode = route[next];
+  return nextNode && nextNode.index > node.index ? metro[node.line].terminals[1] : metro[node.line].terminals[0];
 }
 
 function announce(message) {
@@ -188,7 +288,7 @@ function announce(message) {
 }
 
 function updateLogo(station, previousStation, progress = 0) {
-  const line = metro[state.line];
+  const line = metro[station?.line || state.originLine];
   document.documentElement.style.setProperty("--station-color", line.color);
   document.documentElement.style.setProperty("--progress", String(progress));
   document.documentElement.style.setProperty("--previous-opacity", previousStation ? "0.32" : "0");
@@ -197,31 +297,31 @@ function updateLogo(station, previousStation, progress = 0) {
 }
 
 function render() {
-  const stations = stationObjects(state.line);
-  const currentStation = stations[state.currentIndex];
-  const previousStation = state.previousIndex === null ? null : stations[state.previousIndex];
-  const destination = stations[state.destinationIndex];
-  const direction = terminalForRoute(state.line, state.originIndex, state.destinationIndex);
-  const routePosition = state.route.findIndex((station) => station.index === state.currentIndex);
-  const nextStation = state.route[routePosition + 1];
-  const isOneBefore = nextStation && nextStation.index === state.destinationIndex;
+  const currentStation = state.route[state.currentPathIndex] || nodeFromId(nodeId(state.originLine, state.originIndex));
+  const previousStation = state.previousNode;
+  const destination = state.route[state.route.length - 1];
+  const nextStation = state.route[state.currentPathIndex + 1];
+  const direction = state.active ? directionAt(state.route, state.currentPathIndex) : "";
+  const isOneBefore = state.currentPathIndex === state.route.length - 2;
 
   elements.currentTitle.textContent = currentStation.name;
   elements.directionText.textContent = state.active
-    ? `Viajas en ${metro[state.line].name}, direccion ${direction}. ${nextStation ? `Siguiente estacion: ${nextStation.name}.` : "Has llegado a tu destino."}`
+    ? `Viajas en ${metro[currentStation.line].name}, dirección ${direction}. ${nextStation ? `Siguiente paso: ${nextStation.name}.` : "Has llegado a tu destino."}`
     : "Elige origen y destino para activar los avisos.";
   elements.routeSummary.textContent = state.active
-    ? `Ruta activa de ${state.route[0].name} a ${destination.name}. Direccion ${direction}.`
+    ? `Ruta activa de ${state.route[0].name} a ${destination.name}. Seguimiento ${state.watchId === null ? "manual" : "automático"}.`
     : "Sin ruta activa.";
 
   elements.stationList.replaceChildren(
     ...state.route.map((station) => {
       const item = document.createElement("li");
-      item.textContent = station.name;
-      if (station.index === state.currentIndex) item.className = "active";
-      if (routePosition > -1 && state.route.findIndex((candidate) => candidate.index === station.index) < routePosition) {
-        item.className = "done";
-      }
+      const index = state.route.indexOf(station);
+      const previous = state.route[index - 1];
+      item.textContent = previous && previous.line !== station.line
+        ? `Transborda a ${metro[station.line].name}, dirección ${directionAt(state.route, index)}`
+        : `${station.name}, ${metro[station.line].name}`;
+      if (index === state.currentPathIndex) item.className = "active";
+      if (index < state.currentPathIndex) item.className = "done";
       return item;
     })
   );
@@ -231,18 +331,44 @@ function render() {
 
 function startRoute(event) {
   event.preventDefault();
-  state.line = elements.lineSelect.value;
+  state.originLine = elements.originLineSelect.value;
+  state.destinationLine = elements.destinationLineSelect.value;
   state.originIndex = Number(elements.originSelect.value);
   state.destinationIndex = Number(elements.destinationSelect.value);
-  state.currentIndex = state.originIndex;
-  state.previousIndex = null;
-  state.route = getRoute(state.line, state.originIndex, state.destinationIndex);
-  state.active = true;
-  render();
+  const start = nodeId(state.originLine, state.originIndex);
+  const end = nodeId(state.destinationLine, state.destinationIndex);
+  state.alternatives = findAlternatives(start, end);
+  renderRouteChoices();
+  announce(`Encontré ${state.alternatives.length} rutas. Elige la que prefieras.`);
+}
 
-  const direction = terminalForRoute(state.line, state.originIndex, state.destinationIndex);
-  const station = stationObjects(state.line)[state.currentIndex];
-  announce(`Guia iniciada. Estas en ${station.name}, ${metro[state.line].name}, con direccion a ${direction}.`);
+function routeDescription(route) {
+  const lines = [];
+  route.forEach((node) => { if (lines[lines.length - 1] !== node.line) lines.push(node.line); });
+  return `${route.length - lines.length} estaciones, ${lines.length - 1} transbordos. Líneas ${lines.join(", ")}.`;
+}
+
+function renderRouteChoices() {
+  elements.routeChoicesPanel.hidden = false;
+  elements.routeChoices.replaceChildren(...state.alternatives.map((route, index) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "route-choice";
+    button.textContent = `Ruta ${index + 1}: ${routeDescription(route)}`;
+    button.addEventListener("click", () => activateRoute(index));
+    return button;
+  }));
+}
+
+function activateRoute(index) {
+  state.route = state.alternatives[index];
+  state.currentPathIndex = 0;
+  state.previousNode = null;
+  state.active = true;
+  elements.routeChoicesPanel.hidden = true;
+  render();
+  const current = state.route[0];
+  announce(`Guía iniciada. Estás en ${current.name}, ${metro[current.line].name}, dirección ${directionAt(state.route, 0)}.`);
 }
 
 function moveStation(offset) {
@@ -251,31 +377,38 @@ function moveStation(offset) {
     return;
   }
 
-  const routePosition = state.route.findIndex((station) => station.index === state.currentIndex);
-  const nextPosition = Math.max(0, Math.min(state.route.length - 1, routePosition + offset));
-  if (nextPosition === routePosition) {
+  let nextPosition = Math.max(0, Math.min(state.route.length - 1, state.currentPathIndex + offset));
+  while (state.route[nextPosition] && state.route[nextPosition].name === state.route[state.currentPathIndex].name && nextPosition !== state.currentPathIndex) {
+    nextPosition += offset;
+  }
+  nextPosition = Math.max(0, Math.min(state.route.length - 1, nextPosition));
+  if (nextPosition === state.currentPathIndex) {
     announce(offset > 0 ? "Ya estas en el destino programado." : "Ya estas en la estacion de origen.");
     return;
   }
 
-  state.previousIndex = state.currentIndex;
-  state.currentIndex = state.route[nextPosition].index;
+  state.previousNode = state.route[state.currentPathIndex];
+  state.currentPathIndex = nextPosition;
   render();
   arrivalAnnouncement();
 }
 
 function arrivalAnnouncement() {
-  const routePosition = state.route.findIndex((station) => station.index === state.currentIndex);
-  const current = state.route[routePosition];
-  const next = state.route[routePosition + 1];
+  const current = state.route[state.currentPathIndex];
+  const next = state.route[state.currentPathIndex + 1];
   const destination = state.route[state.route.length - 1];
 
-  if (current.index === destination.index) {
+  if (state.currentPathIndex === state.route.length - 1) {
     announce(`Has llegado a ${current.name}. Baja aqui.`);
     return;
   }
 
-  if (next && next.index === destination.index) {
+  if (next && next.line !== current.line) {
+    announce(`Llegaste a ${current.name}. Baja del tren y sigue las señales hacia ${metro[next.line].name}. Colócate en dirección ${directionAt(state.route, state.currentPathIndex + 1)}. La guía continuará automáticamente.`);
+    return;
+  }
+
+  if (state.currentPathIndex === state.route.length - 2) {
     announce(`Llegaste a ${current.name}. La siguiente estacion es ${destination.name}. Preparate para bajar.`);
     return;
   }
@@ -294,36 +427,121 @@ function distanceMeters(a, b) {
   return earth * 2 * Math.atan2(Math.sqrt(value), Math.sqrt(1 - value));
 }
 
+function processGpsPosition(position) {
+  if (!state.active) return;
+  const here = { lat: position.coords.latitude, lon: position.coords.longitude };
+  const candidates = state.route
+    .map((station, index) => ({ station, index }))
+    .filter(({ station, index }) => station.lat && station.lon && index >= state.currentPathIndex && index <= state.currentPathIndex + 4)
+    .map((item) => ({ ...item, meters: distanceMeters(here, item.station) }))
+    .sort((a, b) => a.meters - b.meters);
+  if (!candidates.length) return;
+  const nearest = candidates[0];
+  const threshold = Math.min(350, Math.max(100, position.coords.accuracy * 1.5));
+  const stationKey = normalizeName(nearest.station.name);
+  if (nearest.meters <= threshold && nearest.index > state.currentPathIndex && stationKey !== state.lastGpsStation) {
+    state.previousNode = state.route[state.currentPathIndex];
+    state.currentPathIndex = nearest.index;
+    state.lastGpsStation = stationKey;
+    render();
+    arrivalAnnouncement();
+  } else if (nearest.meters > threshold * 1.8) {
+    state.lastGpsStation = "";
+  }
+}
+
+function formatDistance(meters) {
+  if (meters < 1000) return `${Math.round(meters)} metros`;
+  return `${(meters / 1000).toFixed(1)} kilómetros`;
+}
+
+function findNearestStation() {
+  if (!navigator.geolocation) {
+    announce("Este navegador no permite usar ubicación.");
+    return;
+  }
+  elements.nearestStation.disabled = true;
+  elements.nearestStation.textContent = "Buscando ubicación…";
+  const resetButton = () => {
+    elements.nearestStation.disabled = false;
+    elements.nearestStation.textContent = "Encontrar estación cercana";
+  };
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      const here = { lat: position.coords.latitude, lon: position.coords.longitude };
+      const uniqueStations = new Map();
+      Object.keys(metro).forEach((line) => stationObjects(line).forEach((station) => {
+        if (!station.lat || !station.lon) return;
+        const key = normalizeName(station.name);
+        const existing = uniqueStations.get(key);
+        if (existing) {
+          if (!existing.lines.includes(line)) existing.lines.push(line);
+        } else {
+          uniqueStations.set(key, { ...station, lines: [line] });
+        }
+      }));
+      const nearest = [...uniqueStations.values()]
+        .map((station) => ({ station, meters: distanceMeters(here, station) }))
+        .sort((a, b) => a.meters - b.meters)[0];
+      if (!nearest) {
+        announce("No fue posible consultar las coordenadas de las estaciones.");
+        resetButton();
+        return;
+      }
+      const lines = nearest.station.lines.map((line) => metro[line].name).join(" y ");
+      announce(`La estación más cercana es ${nearest.station.name}, de ${lines}. Te encuentras aproximadamente a ${formatDistance(nearest.meters)}. La precisión reportada por tu dispositivo es de ${Math.round(position.coords.accuracy)} metros.`);
+      resetButton();
+    },
+    () => {
+      announce("No pude obtener tu ubicación. Revisa los permisos de ubicación del navegador.");
+      resetButton();
+    },
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 10000 }
+  );
+}
+
 function locateByGps() {
   if (!navigator.geolocation) {
     announce("Este navegador no permite usar ubicacion.");
     return;
   }
 
-  const stationsWithCoords = stationObjects(state.line).filter((station) => station.lat && station.lon);
-  if (stationsWithCoords.length === 0) {
-    announce("La deteccion por GPS todavia no esta calibrada para esta linea. Puedes probar el trayecto con el boton Llegue a otra estacion.");
+  if (!state.active) {
+    announce("Primero elige e inicia una ruta.");
     return;
   }
-
-  navigator.geolocation.getCurrentPosition(
-    (position) => {
-      const here = {
-        lat: position.coords.latitude,
-        lon: position.coords.longitude
-      };
-      const nearest = stationsWithCoords
-        .map((station) => ({ station, meters: distanceMeters(here, station) }))
-        .sort((a, b) => a.meters - b.meters)[0];
-
-      state.previousIndex = state.currentIndex;
-      state.currentIndex = nearest.station.index;
-      render();
-      announce(`Ubicacion aproximada: ${nearest.station.name}. Precision estimada del GPS: ${Math.round(position.coords.accuracy)} metros.`);
-    },
-    () => announce("No pude obtener tu ubicacion. Revisa permisos de ubicacion del navegador."),
-    { enableHighAccuracy: true, timeout: 9000, maximumAge: 10000 }
+  if (state.watchId !== null) {
+    navigator.geolocation.clearWatch(state.watchId);
+    state.watchId = null;
+    elements.locateButton.textContent = "Activar ubicación automática";
+    elements.locateButton.setAttribute("aria-pressed", "false");
+    render();
+    announce("Ubicación automática desactivada.");
+    return;
+  }
+  state.watchId = navigator.geolocation.watchPosition(
+    processGpsPosition,
+    () => announce("No pude obtener tu ubicación. Revisa los permisos del navegador."),
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 3000 }
   );
+  elements.locateButton.textContent = "Desactivar ubicación automática";
+  elements.locateButton.setAttribute("aria-pressed", "true");
+  render();
+  announce("Ubicación automática activada. Anunciaré cada estación al detectarla.");
+}
+
+async function loadStationCoordinates() {
+  try {
+    const response = await fetch("metro-stations.geojson");
+    const data = await response.json();
+    data.features.forEach((feature) => {
+      const name = feature.properties.nombre;
+      const [lon, lat] = feature.geometry.coordinates;
+      state.stationCoordinates.set(normalizeName(name), { lat, lon });
+    });
+  } catch (_) {
+    // La guía manual y el cálculo de rutas siguen disponibles sin el archivo geográfico.
+  }
 }
 
 function registerServiceWorker() {
@@ -346,13 +564,17 @@ elements.installButton.addEventListener("click", async () => {
   elements.installButton.hidden = true;
 });
 
-elements.lineSelect.addEventListener("change", () => {
-  state.line = elements.lineSelect.value;
+elements.originLineSelect.addEventListener("change", () => {
+  state.originLine = elements.originLineSelect.value;
   state.originIndex = 0;
-  state.destinationIndex = metro[state.line].stations.length - 1;
   populateStations();
-  state.route = [];
-  state.currentIndex = state.originIndex;
+  state.active = false;
+  render();
+});
+elements.destinationLineSelect.addEventListener("change", () => {
+  state.destinationLine = elements.destinationLineSelect.value;
+  state.destinationIndex = metro[state.destinationLine].stations.length - 1;
+  populateStations();
   state.active = false;
   render();
 });
@@ -361,9 +583,15 @@ elements.routeForm.addEventListener("submit", startRoute);
 elements.previousStation.addEventListener("click", () => moveStation(-1));
 elements.nextStation.addEventListener("click", () => moveStation(1));
 elements.repeatAnnouncement.addEventListener("click", () => announce(state.lastMessage || "No hay aviso anterior."));
+elements.nearestStation.addEventListener("click", findNearestStation);
 elements.locateButton.addEventListener("click", locateByGps);
 
-populateLines();
-state.route = getRoute(state.line, state.originIndex, state.destinationIndex);
-render();
-registerServiceWorker();
+async function initialize() {
+  await loadStationCoordinates();
+  populateLines();
+  state.route = [nodeFromId(nodeId(state.originLine, state.originIndex))];
+  render();
+  registerServiceWorker();
+}
+
+initialize();

@@ -1,13 +1,14 @@
 "use strict";
 
-const CACHE_NAME = "metroguia-viva-v2";
+const CACHE_NAME = "metro-cdmx-accesible-v3";
 const ASSETS = [
   "./",
   "./index.html",
   "./styles.css",
   "./app.js",
   "./manifest.webmanifest",
-  "./icon.svg"
+  "./icon.svg",
+  "./metro-stations.geojson"
 ];
 
 self.addEventListener("install", (event) => {

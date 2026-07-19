@@ -1,6 +1,6 @@
 {
-  "name": "MetroGuia Viva",
-  "short_name": "MetroGuia",
+  "name": "Metro CDMX Accesible",
+  "short_name": "Metro Accesible",
   "description": "Guia accesible para trayectos del Metro de la Ciudad de Mexico.",
   "lang": "es-MX",
   "start_url": "./index.html",

@@ -1,4 +1,4 @@
-# MetroGuia Viva
+# Metro CDMX Accesible
 
 Aplicacion PWA accesible para planear y simular trayectos del Metro de la Ciudad de Mexico.
 
@@ -24,5 +24,5 @@ Aplicacion PWA accesible para planear y simular trayectos del Metro de la Ciudad
 1. Abre la URL publicada en Safari.
 2. Toca Compartir.
 3. Toca Agregar a pantalla de inicio.
-4. Confirma el nombre MetroGuia Viva.
+4. Confirma el nombre Metro CDMX Accesible.
 5. Toca Agregar.
